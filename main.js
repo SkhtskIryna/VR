@@ -55,6 +55,9 @@ function ShaderProgram(name, program) {
     this.iProjectionMatrix = -1;
     this.iNormalMatrix = -1;
     this.iModelViewProjectionMatrix = -1;
+
+    this.uTexRotationMatrix = -1;
+    this.uTexPoint = -1;
     
     // Location of the light source position
     this.iLightPosition = -1;
@@ -122,21 +125,14 @@ function loadTexture(gl, url, defaultColor = [180, 180, 180, 255]) {
     return texture;
 }
 
-function getTextureRotationMatrix(u0, v0, angleRad) {
+function getRotationMatrix2D(angleRad) {
     const c = Math.cos(angleRad);
     const s = Math.sin(angleRad);
-
-    // M = T(u0, v0) * R(angle) * T(-u0, -v0)
-    // u' = c*(u - u0) - s*(v - v0) + u0 = c*u - s*v + (u0*(1-c) + v0*s)
-    // v' = s*(u - u0) + c*(v - v0) + v0 = s*u + c*v + (v0*(1-c) - u0*s)
-    const tx = u0 * (1.0 - c) + v0 * s;
-    const ty = v0 * (1.0 - c) - u0 * s;
-
-    // WebGL очікує матриці у форматі Column-Major (за стовпцями)
+    // u' = u0 + cos(theta)*(u - u0) - sin(theta)*(v - v0)
+    // v' = v0 + sin(theta)*(u - u0) + cos(theta)*(v - v0)
     return new Float32Array([
-        c,  s,  0,
-        -s,  c,  0,
-        tx, ty,  1
+        c, s,
+        -s, c
     ]);
 }
 
@@ -195,13 +191,14 @@ function draw(){
 
     let texCoordU0 = uNormalized * 4.0; // бо в Model.js uTex = (i / uSteps) * 4.0
     let texCoordV0 = vNormalized * 1.0;
-
-    let texMat = getTextureRotationMatrix(texCoordU0, texCoordV0, texRotationAngle);
+    
+    let rotMat2 = getRotationMatrix2D(texRotationAngle);
 
     gl.uniformMatrix4fv(shProgram.iProjectionMatrix, false, projection);
     gl.uniformMatrix4fv(shProgram.iModelViewMatrix, false, surfaceModelView);
     gl.uniformMatrix3fv(shProgram.iNormalMatrix, false, normalMatrix);
-    gl.uniformMatrix3fv(shProgram.uTexMatrix, false, texMat);
+    gl.uniformMatrix2fv(shProgram.uTexRotationMatrix, false, rotMat2);
+    gl.uniform2f(shProgram.uTexPoint, texCoordU0, texCoordV0);
     gl.uniform3fv(shProgram.iLightPosition, lightEyePos);
     
     // Біндинг трьох текстур
@@ -284,7 +281,9 @@ function initGL() {
     shProgram.iProjectionMatrix = gl.getUniformLocation(prog, "ProjectionMatrix");
     shProgram.iNormalMatrix = gl.getUniformLocation(prog, "NormalMatrix");
     shProgram.iLightPosition = gl.getUniformLocation(prog, "lightPosition");
-    shProgram.uTexMatrix = gl.getUniformLocation(prog, "texMatrix");
+
+    shProgram.uTexRotationMatrix = gl.getUniformLocation(prog, "mTexRotation");
+    shProgram.uTexPoint = gl.getUniformLocation(prog, "texPoint");
 
     shProgram.uDiffuseMap = gl.getUniformLocation(prog, "diffuseMap");
     shProgram.uSpecularMap = gl.getUniformLocation(prog, "specularMap");
